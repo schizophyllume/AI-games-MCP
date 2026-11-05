@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Marigold PEAK overlay</title>
+<!-- OBS browser source: http://127.0.0.1:51778/  at 1920x1080.
+     Parts on their own: ?view=video (just the camera) or ?view=sidebar (transparent, just the feed).
+     This file is read on every request: edit it and refresh the source, no game restart needed. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Nunito:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1d1410;
+    --panel: #2a1d16;
+    --panel-2: #33241b;
+    --line: #4a3326;
+    --text: #fbeee3;
+    --muted: #c9ab95;
+    --orange: #ff8a1f;
+    --orange-soft: #ffb46b;
+    --petal: #ffe08a;
+    --leaf: #8fcf7a;
+    --bad: #ff6b6b;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow: hidden; }
+  html { background: var(--bg); }
+  body {
+    width: 1920px; height: 1080px;
+    transform-origin: 0 0;   /* scaled to fit the window by the script below; 1:1 in a 1920x1080 OBS source */
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Nunito", "Segoe UI", system-ui, sans-serif;
+    font-size: 22px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 1440px 1fr;
+    grid-template-rows: 810px 1fr;
+    gap: 16px;
+    padding: 16px;
+    height: 100%;
+  }
+  /* ---- video ---- */
+  .video {
+    grid-column: 1; grid-row: 1;
+    position: relative;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: #000;
+    box-shadow: 0 0 0 3px var(--orange), 0 10px 40px rgba(0,0,0,.5);
+    width: 1408px; height: 792px;   /* 16:9 inside the 1440x810 cell, ring included */
+    margin: 9px 16px;
+  }
+  .video img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .video .waiting {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-family: "Fredoka", sans-serif; font-size: 34px; color: var(--muted);
+    background: radial-gradient(circle at 50% 45%, #3a281d, #120c09);
+  }
+  .video .tag {
+    position: absolute; left: 18px; top: 16px;
+    font-family: "Fredoka", sans-serif; font-weight: 600; font-size: 26px;
+    padding: 6px 16px 6px 12px; border-radius: 999px;
+    background: rgba(29,20,16,.72); color: var(--orange-soft);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .tag .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--leaf); box-shadow: 0 0 10px var(--leaf); }
+  .tag.off .dot { background: var(--muted); box-shadow: none; }
+  /* ---- sidebar ---- */
+  .sidebar {
+    grid-column: 2; grid-row: 1 / span 2;
+    background: var(--panel);
+    border-radius: var(--radius);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    border: 2px solid var(--line);
+  }
+  .sidebar header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 18px 22px;
+    background: linear-gradient(135deg, #ff8a1f, #ffb04a);
+    color: #2a1505;
+  }
+  .flower { width: 54px; height: 54px; flex: none; }
+  .sidebar h1 { margin: 0; font-family: "Fredoka", sans-serif; font-weight: 600; font-size: 34px; line-height: 1; }
+  .sidebar .sub { font-size: 18px; font-weight: 600; opacity: .8; margin-top: 4px; }
+  .feed {
+    flex: 1; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    gap: 12px; padding: 18px;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 120px);
+  }
+  .item { animation: pop .35s ease-out; line-height: 1.35; }
+  @keyframes pop { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .item .time { font-size: 15px; color: var(--muted); margin-left: 8px; font-style: normal; }
+  .thought {
+    background: var(--panel-2); border-radius: 16px; padding: 12px 16px;
+    font-style: italic; color: #f3e1d3; border-left: 4px solid var(--petal);
+  }
+  .thought::before { content: "💭 "; font-style: normal; }
+  .say {
+    background: var(--orange); color: #2a1505; border-radius: 16px 16px 16px 4px;
+    padding: 12px 16px; font-weight: 700;
+  }
+  .say .who, .chat .who { font-family: "Fredoka", sans-serif; font-weight: 600; margin-right: 6px; }
+  .chat { background: #3b2a20; border-radius: 16px 16px 4px 16px; padding: 12px 16px; margin-left: 28px; }
+  .chat .who { color: var(--petal); }
+  .twitch {
+    background: #3a2560; color: #f1e8ff; border-radius: 16px 16px 16px 4px; padding: 12px 16px;
+    border-left: 4px solid #a970ff;
+  }
+  .twitch .who { font-family: "Fredoka", sans-serif; font-weight: 600; margin-right: 6px; color: #d4b8ff; }
+  .action { color: var(--muted); font-size: 18px; padding: 0 6px; }
+  .action::before { content: "➜ "; color: var(--orange-soft); }
+  /* ---- status strip ---- */
+  .status {
+    grid-column: 1; grid-row: 2;
+    background: var(--panel); border-radius: var(--radius); border: 2px solid var(--line);
+    padding: 20px 26px; display: grid; grid-template-columns: 1fr auto; gap: 14px 28px; align-content: center;
+    margin: 0 16px;
+  }
+  .bar-label { font-family: "Fredoka", sans-serif; font-size: 20px; color: var(--muted); margin-bottom: 8px; }
+  .bar { position: relative; height: 30px; border-radius: 999px; background: #120c09; overflow: hidden; border: 2px solid var(--line); }
+  .bar { display: flex; }
+  .bar .fill { height: 100%; background: linear-gradient(90deg, #8fcf7a, #c6e86b); transition: width .4s; }
+  .bar .fill.low { background: linear-gradient(90deg, #ff6b6b, #ff9a5a); }
+  .bar .empty { height: 100%; background: #3a2a1f; transition: width .4s; }
+  .bar .aff { height: 100%; transition: width .4s; box-shadow: inset 2px 0 0 rgba(0,0,0,.35); }
+  .bar .extra { position: absolute; inset: 0 auto 0 0; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, rgba(255,226,120,.0), rgba(255,226,120,.75)); transition: width .4s; }
+  .chip i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; min-height: 34px; }
+  .chip { font-size: 17px; padding: 4px 12px; border-radius: 999px; background: #3b2a20; color: var(--text); }
+  .chip.bad { background: #5a2222; }
+  .facts { display: grid; grid-template-columns: auto auto; gap: 6px 18px; align-content: center; font-size: 20px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; font-weight: 700; text-align: right; }
+  /* ---- partial views ---- */
+  body.view-video .layout { display: block; padding: 0; }
+  body.view-video .video { width: 1920px; height: 1080px; margin: 0; border-radius: 0; box-shadow: none; }
+  body.view-video .sidebar, body.view-video .status { display: none; }
+  body.view-sidebar { background: transparent; width: 480px; }
+  body.view-sidebar .layout { display: block; padding: 0; }
+  body.view-sidebar .video, body.view-sidebar .status { display: none; }
+  body.view-sidebar .sidebar { height: 1080px; background: rgba(42,29,22,.88); }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="video">
+    <img id="cam" alt="">
+    <div class="waiting" id="waiting">waiting for Marigold's camera… 🌼</div>
+    <div class="tag off" id="tag"><span class="dot"></span><span id="tagText">Marigold</span></div>
+  </div>
+
+  <aside class="sidebar">
+    <header>
+      <svg class="flower" viewBox="0 0 100 100" aria-hidden="true">
+        <g fill="#fff3c4">
+          <ellipse cx="50" cy="22" rx="14" ry="20"/><ellipse cx="50" cy="78" rx="14" ry="20"/>
+          <ellipse cx="22" cy="50" rx="20" ry="14"/><ellipse cx="78" cy="50" rx="20" ry="14"/>
+          <ellipse cx="30" cy="30" rx="13" ry="18" transform="rotate(-45 30 30)"/><ellipse cx="70" cy="70" rx="13" ry="18" transform="rotate(-45 70 70)"/>
+          <ellipse cx="70" cy="30" rx="13" ry="18" transform="rotate(45 70 30)"/><ellipse cx="30" cy="70" rx="13" ry="18" transform="rotate(45 30 70)"/>
+        </g>
+        <circle cx="50" cy="50" r="16" fill="#c2410c"/>
+      </svg>
+      <div>
+        <h1>Marigold's thoughts</h1>
+        <div class="sub" id="sub">climbing PEAK 🧡</div>
+      </div>
+    </header>
+    <div class="feed" id="feed"></div>
+  </aside>
+
+  <section class="status">
+    <div>
+      <div class="bar-label">stamina</div>
+      <div class="bar" id="bar"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <dl class="facts">
+      <dt>biome</dt><dd id="seg">–</dd>
+      <dt>campfire</dt><dd id="fire">–</dd>
+      <dt>height</dt><dd id="height">–</dd>
+      <dt>doing</dt><dd id="doing">–</dd>
+    </dl>
+  </section>
+</div>
+
+<script>
+const view = new URLSearchParams(location.search).get('view');
+if (view) document.body.classList.add('view-' + view);
+
+// Designed at 1920x1080 (480x1080 for the sidebar view); shrink to fit smaller windows.
+function fit() {
+  const w = view === 'sidebar' ? 480 : 1920;
+  const s = Math.min(innerWidth / w, innerHeight / 1080);
+  document.body.style.transform = s < 1 ? `scale(${s})` : '';
+}
+addEventListener('resize', fit);
+fit();
+
+// ---- video: MJPEG, reconnect if the game restarts ----
+const cam = document.getElementById('cam');
+const waiting = document.getElementById('waiting');
+function connectVideo() { cam.src = '/stream.mjpg?t=' + Date.now(); }
+cam.onload = () => { waiting.style.display = 'none'; };
+cam.onerror = () => { waiting.style.display = 'grid'; setTimeout(connectVideo, 2000); };
+if (view !== 'sidebar') connectVideo();
+
+// ---- names on stream ----
+// The stream persona, and how real names show up on stream. Edit freely; refresh the source.
+const PERSONA = 'Marigold';
+const ALIASES = { 'Claube': PERSONA, 'null': 'skizy' };
+const aliasRe = new RegExp('\\b(' + Object.keys(ALIASES).join('|') + ')\\b', 'g');
+const display = t => String(t ?? '').replace(aliasRe, m => ALIASES[m]);
+
+// ---- feed ----
+const feed = document.getElementById('feed');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function addItem(it) {
+  const el = document.createElement('div');
+  el.className = 'item ' + it.kind;
+  const time = `<span class="time">${esc(it.time || '')}</span>`;
+  // Names get swapped everywhere (a safety net); the guidelines still say never to type them.
+  if (it.kind === 'twitch') el.innerHTML = `<span class="who">${esc(PERSONA)}${it.from ? ' → @' + esc(display(it.from)) : ''}</span>${esc(display(it.text))}${time}`;
+  else if (it.kind === 'say' || it.kind === 'chat') el.innerHTML = `<span class="who">${esc(display(it.from || '?'))}</span>${esc(display(it.text))}${time}`;
+  else el.innerHTML = esc(display(it.text)) + time;
+  feed.appendChild(el);
+  while (feed.children.length > 40) feed.removeChild(feed.firstChild);
+}
+
+// ---- status ----
+const $ = id => document.getElementById(id);
+// Debuffs eat into the bar from the right, like the game's own stamina bar.
+const AFF_COLORS = {
+  Injury: '#e2463b', Hunger: '#f2b33d', Cold: '#7fd3f5', Poison: '#8bd14a', Crab: '#ff7a59', Curse: '#6b3fa0',
+  Drowsy: '#f59ad6', Weight: '#9a7650', Hot: '#ff6a1a', Thorns: '#3f8f4f', Spores: '#b58ad6', Web: '#e8e8e8',
+  Arrow: '#c0c0c0', Petrify: '#9a9a9a', FlyTrap: '#9fd16a',
+};
+const AFF_ORDER = Object.keys(AFF_COLORS);
+const AFF_NAMES = { Hot: 'heat', Cold: 'frost', Crab: 'crab', FlyTrap: 'fly trap' };
+const BAD = new Set(['Injury', 'Poison', 'Cold', 'Hot', 'Curse', 'Drowsy', 'Spores', 'Crab', 'Thorns', 'Web', 'Arrow', 'Petrify', 'FlyTrap']);
+function setStatus(s) {
+  $('tag').classList.toggle('off', !s.ai_control);
+  const me = s.persona || PERSONA;
+  $('tagText').textContent = !s.in_game ? me + ' · in the lobby' : (s.ai_control || s.own_scout) ? me + ' is climbing' : me + ' is watching';
+  if (!s.in_game) return;
+  const aff = s.afflictions || {};
+  const max = Math.max(0, Math.min(1, s.max_stamina));
+  const stam = Math.max(0, Math.min(s.stamina, max));
+  let used = 0;
+  const segs = AFF_ORDER.filter(k => aff[k] > 0).map(k => {
+    const w = Math.max(0, Math.min(aff[k], 1 - max - used));
+    used += w;
+    return w > 0.001 ? `<div class="aff" title="${k}" style="width:${w * 100}%;background:${AFF_COLORS[k]}"></div>` : '';
+  });
+  const low = stam < 0.25 * max ? ' low' : '';
+  const extra = s.extra_stamina > 0 ? `<div class="extra" style="width:${Math.min(1, s.extra_stamina) * 100}%"></div>` : '';
+  $('bar').innerHTML = `<div class="fill${low}" style="width:${stam * 100}%"></div>` +
+    `<div class="empty" style="width:${(max - stam) * 100}%"></div>` + segs.join('') +
+    `<div class="empty" style="flex:1"></div>` + extra;
+  const chips = AFF_ORDER.filter(k => aff[k] > 0.005)
+    .map(k => `<span class="chip ${BAD.has(k) ? 'bad' : ''}"><i style="background:${AFF_COLORS[k]}"></i>${esc(AFF_NAMES[k] || k.toLowerCase())} ${Math.round(aff[k] * 100)}%</span>`);
+  if (s.extra_stamina > 0) chips.push(`<span class="chip"><i style="background:#ffe278"></i>bonus stamina ${Math.round(s.extra_stamina * 100)}%</span>`);
+  $('chips').innerHTML = chips.join('');
+  $('seg').textContent = s.segment || '–';
+  $('fire').textContent = s.campfire_dist != null ? s.campfire_dist + ' m' : '–';
+  $('height').textContent = s.height != null ? s.height + ' m' : '–';
+  const a = s.autopilot;
+  $('doing').textContent = s.dead ? 'ghost 👻' : s.passed_out ? 'passed out' : s.climbing ? 'climbing' :
+    a ? (a.mode === 'follow' ? 'following ' + display(a.player || '') : 'walking' + (a.steering === 'path' ? ' (path)' : '')) : 'standing';
+}
+
+// ---- events (auto-reconnects) ----
+function connectEvents() {
+  const es = new EventSource('/events');
+  es.addEventListener('feed', e => addItem(JSON.parse(e.data)));
+  es.addEventListener('status', e => setStatus(JSON.parse(e.data)));
+  es.onopen = () => { feed.innerHTML = ''; };   // the server replays its backlog on connect
+}
+connectEvents();
+</script>
+</body>
+</html>

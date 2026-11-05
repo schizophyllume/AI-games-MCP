@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Funger · Coach</title>
+<style>body{color:#eee;background:#19171b;font:18px system-ui;max-width:720px;margin:40px auto;padding:0 20px}textarea{box-sizing:border-box;width:100%;min-height:140px;background:#29252c;color:#fff;border:1px solid #777;padding:12px;font:inherit}button{font:inherit;padding:10px 20px;margin:16px 0;background:#eed8b6;border:0;border-radius:4px;cursor:pointer}label{display:block;margin-top:15px}article{padding:15px 0;border-top:1px solid #555;white-space:pre-wrap}small,#status{color:#ccc}h1{font-size:30px}</style>
+<h1>Coach the adventurer</h1><p id="status" role="status">Connecting…</p>
+<section id="questions" aria-live="polite"></section>
+<details><summary>Shared learning journal</summary><button id="load-journal" type="button">Refresh journal</button><div id="journal"></div></details>
+<form id="form"><label for="note">Your message</label><textarea id="note" maxlength="4000" required placeholder="You're repeating the same route. Try the door on the left."></textarea><label><input id="interrupt" type="checkbox" checked> Stop the current action and pause until acknowledged</label><button id="send">Send message</button></form>
+<p><small>Notes arrive through the agent’s next game tool call. A pause stops the game within a polling cycle; it cannot interrupt the agent’s current thoughts. A step already started may finish after resuming.</small></p><div id="notes"></div>
+<script>
+'use strict';
+const token=location.hash.slice(1)||sessionStorage.getItem('fungerToken');
+if(token)sessionStorage.setItem('fungerToken',token);
+history.replaceState(null,'',location.pathname);
+async function call(path,data={}){const r=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await r.json();if(!r.ok)throw Error(v.error);return v}
+const status=document.getElementById('status');
+const questionCards=new Map();
+function showQuestions(questions){
+ const root=document.getElementById('questions');
+ for(const [id,card] of questionCards){if(!questions.some(q=>q.id===id&&q.status!=='resolved')){card.remove();questionCards.delete(id)}}
+ for(const q of questions){
+  if(q.status==='resolved'){const old=questionCards.get(q.id);if(old){old.remove();questionCards.delete(q.id)}continue}
+  let card=questionCards.get(q.id);
+  if(!card){
+   card=document.createElement('article');const title=document.createElement('strong');title.textContent='The adventurer asks · #'+q.id;
+   const prompt=document.createElement('p');prompt.textContent=q.question;
+   const form=document.createElement('form');const input=document.createElement('textarea');input.required=true;input.maxLength=4000;input.setAttribute('aria-label','Answer question '+q.id);input.placeholder='Give a hint or explain what to try…';
+   const button=document.createElement('button');button.textContent='Send answer';const result=document.createElement('p');result.className='answer-status';
+   form.append(input,button);card.append(title,prompt,form,result);root.append(card);questionCards.set(q.id,card);
+   form.onsubmit=async e=>{e.preventDefault();button.disabled=true;try{await call('/answer',{id:q.id,text:input.value});await refresh()}catch(e){status.textContent=e.message}finally{button.disabled=false}};
+  }
+  card.querySelector('form').hidden=q.status!=='pending';
+  card.querySelector('.answer-status').textContent=q.status==='answered'?'Your answer: '+q.answer+'\nWaiting for the agent to read it.':'Game paused while waiting for your advice. Your answer will be saved in the journal.';
+ }
+}
+document.getElementById('load-journal').onclick=async()=>{try{const v=await call('/journal',{limit:100});const root=document.getElementById('journal');root.replaceChildren();for(const e of v.entries){const a=document.createElement('article');a.textContent='#'+e.id+' · '+e.source+' · '+e.author+(e.superseded?' · superseded':'')+'\n'+e.text;root.append(a)}}catch(e){status.textContent=e.message}};
+
+async function refresh(){try{const v=await call('/messages');showQuestions(v.steering.questions||[]);status.textContent=(v.connected?'Game connected. ':'Game disconnected. ')+(v.steering.hold?'Coaching pause requested; waiting for acknowledgement.':v.steering.unread.length?'Notes waiting for acknowledgement.':'Ready for your next note.');const root=document.getElementById('notes');root.replaceChildren();for(const m of [...v.messages].reverse()){const article=document.createElement('article');article.textContent='#'+m.id+' · '+(m.acknowledged?'Acknowledged': 'Unread')+' · '+new Date(m.created*1000).toLocaleTimeString()+'\n'+m.text+(m.reply?'\n\nAgent: '+m.reply:'');root.appendChild(article)}}catch(e){status.textContent=e.message}}
+document.getElementById('form').onsubmit=async e=>{e.preventDefault();const button=document.getElementById('send');button.disabled=true;try{await call('/tell',{text:document.getElementById('note').value,interrupt:document.getElementById('interrupt').checked});document.getElementById('note').value='';await refresh()}catch(e){status.textContent=e.message}finally{button.disabled=false}};
+refresh();setInterval(refresh,1500);
+</script></html>

@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>MarigoldPeak</AssemblyName>
+    <RootNamespace>ClaubePeak</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- No debug info: it would embed this machine's build path in the DLL we share. -->
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    <Deterministic>true</Deterministic>
+    <GameDir Condition="'$(GameDir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/PEAK</GameDir>
+    <ManagedDir>$(GameDir)/PEAK_Data/Managed</ManagedDir>
+    <BepInExDir>$(GameDir)/BepInEx</BepInExDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Publicized so we can reach the game's internal helpers (DirectionToLook, bestInteractable, ...). -->
+    <Reference Include="Assembly-CSharp" Publicize="true">
+      <HintPath>$(ManagedDir)/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(ManagedDir)/UnityEngine*.dll;$(ManagedDir)/Unity.InputSystem.dll;$(ManagedDir)/Photon*.dll;$(ManagedDir)/Newtonsoft.Json.dll;$(ManagedDir)/Zorro.Core.Runtime.dll;$(ManagedDir)/com.rlabrecque.steamworks.net.dll;$(ManagedDir)/Unity.RenderPipelines.Core.Runtime.dll;$(ManagedDir)/Unity.RenderPipelines.Universal.Runtime.dll;$(ManagedDir)/Sirenix.Serialization.dll" Private="false" />
+    <Reference Include="BepInEx">
+      <HintPath>$(BepInExDir)/core/BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(BepInExDir)/core/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(NoDeploy)' != 'true'">
+    <MakeDir Directories="$(BepInExDir)/plugins/MarigoldPeak" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(BepInExDir)/plugins/MarigoldPeak" />
+    <!-- The overlay page is read from disk on every request, so editing it needs no rebuild. -->
+    <ItemGroup><OverlayFiles Include="$(MSBuildProjectDirectory)/../overlay/*" /></ItemGroup>
+    <Copy SourceFiles="@(OverlayFiles)" DestinationFolder="$(BepInExDir)/plugins/MarigoldPeak/overlay" />
+  </Target>
+
+</Project>
