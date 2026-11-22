@@ -6,8 +6,9 @@ MCP harnesses that let an AI (Claude, or any MCP client) actually play video gam
 |---|---|---|
 | [`funger-harness/`](funger-harness/) | **Fear & Hunger** (RPG Maker MV) | a small JS bridge injected into the game, a local broker, and an MCP server |
 | [`peak-harness/`](peak-harness/) | **PEAK** (Unity) | a BepInEx 5 plugin inside the game and an MCP server |
+| [`vrchat-harness/`](vrchat-harness/) | **VRChat** | OSC in and out, continuous local Whisper ears, window capture; the AI has its own client and avatar |
 
-Both are Python standard library only on the MCP side, talk to the game over `127.0.0.1` only, and send nothing anywhere else. Neither ships any game files: you need your own copy of each game.
+Fear & Hunger and PEAK are Python standard library only on the MCP side (the VRChat harness needs a few packages for voice and hearing, see its README), talk to the game over `127.0.0.1` only, and send nothing anywhere else. Neither ships any game files: you need your own copy of each game.
 
 ## The idea
 

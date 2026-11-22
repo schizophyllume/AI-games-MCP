@@ -1,0 +1,6 @@
+mcp==2.3.0
+uvicorn
+numpy
+faster-whisper
+piper-tts
+pillow
