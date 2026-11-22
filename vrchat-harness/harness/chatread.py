@@ -67,6 +67,11 @@ def ocr(crop, tessdata=None):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     t = ' '.join(r.stdout.split())
     t = re.sub(r'\s*•{2,}\s*|\s*\.{3}\s*$', '', t)
+    letters = len(re.findall(r'[A-Za-z]', t))
+    words = re.findall(r'[A-Za-z]{2,}', t)
+    # OCR of dark scenery (night sky, shadows) gives symbol soup; real chat is mostly letters and words
+    if letters < 0.6 * len(t.replace(' ', '')) or sum(len(w) for w in words) < 0.5 * letters or len(words) < 1:
+        return ''
     return t if len(re.sub(r'[^A-Za-z]', '', t)) >= 2 else ''
 
 
@@ -89,8 +94,14 @@ class ChatReader:
         from PIL import Image
         img = Image.open(io.BytesIO(jpeg_or_png_bytes)).convert('RGB')
         new = []
+        w, h = img.size
         for box in bubbles(img):
+            # skip VRChat's desktop HUD (menu hints top-left, mic/self-view icons top-right)
+            if box[1] < h * 0.13 and (box[0] < w * 0.22 or box[2] > w * 0.78):
+                continue
             text = ocr(img.crop(box), self.tessdata)
+            if re.search(r'\b(Escape|Tab)\b', text) or re.search(r'^\W*(Connecting|Initializing World)', text):
+                continue
             k = norm(text)
             if not text or k in self.seen:
                 continue

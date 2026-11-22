@@ -559,6 +559,11 @@ async def vrc_pose(name: str = 'cross_legged') -> dict:
         return {'ok': True, 'pose': 'standing'}
     if key not in POSES:
         return {'ok': False, 'error': f'unknown pose; choose from {sorted(POSES)} or "stand"'}
+    # Going straight from one pose value to another doesn't take (tested Nov 22): reset first.
+    body.send('/avatar/parameters/' + param, POSE_RESET)
+    await asyncio.sleep(.5)
+    body.send('/avatar/parameters/' + param, 0)
+    await asyncio.sleep(.6)
     body.send('/avatar/parameters/' + param, POSES[key])
     return {'ok': True, 'pose': key, 'note': 'look to check it took; vrc_pose("stand") to get up'}
 
