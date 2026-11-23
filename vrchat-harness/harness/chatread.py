@@ -79,9 +79,50 @@ def norm(s):
     return re.sub(r'[^a-z0-9]', '', s.lower())
 
 
+_WORDS = None
+
+
+def wordlist():
+    """A plain English word list, if the system has one (cracklib-small on Arch, words on Debian)."""
+    global _WORDS
+    if _WORDS is None:
+        _WORDS = set()
+        for p in ('/usr/share/dict/words', '/usr/share/dict/cracklib-small', '/usr/share/dict/american-english'):
+            try:
+                _WORDS = {w.strip().lower() for w in open(p, errors='ignore') if w.strip()}
+                break
+            except OSError:
+                pass
+        _WORDS |= {'im', 'lol', 'omg', 'ok', 'u', 'ur', 'ya', 'yeah', 'hi', 'hey', 'pls', 'idk', 'brb', 'tho', 'gonna', 'wanna', 'yay', 'ty', 'thx', 'haha', 'hehe', 'lmao', 'lmfao', 'uwu', 'owo', 'bzz', 'glub', 'claub', 'claube', 'opi', 'skizy', 'skiba', 'vrchat'}
+    return _WORDS
+
+
+def looks_like_words(t):
+    """Posters, signs and scenery OCR into strings like 'WEES Cervera ay ORTRM STOSE'. Real chat is mostly
+    real words, so require at least half the 2+ letter tokens to be real 3+ letter words (skipped if the system
+    has no word list). Stretched words ('exploreee', 'claubbb') count if they shrink to a real one."""
+    words = wordlist()
+    toks = [w.lower().strip("'") for w in re.findall(r"[A-Za-z']{2,}", t)]
+    if len(words) < 1000 or not toks:
+        return True
+
+    def real(w):
+        if len(w) < 3:
+            return False
+        return w in words or re.sub(r'(.)\1+$', r'\1', w) in words or re.sub(r'(.)\1{2,}', r'\1', w) in words
+    return sum(real(w) for w in toks) >= 0.5 * len(toks)
+
+
+def near_dup(k, seen):
+    """OCR of the same bubble varies a little from frame to frame; treat 80%-similar lines as the same line."""
+    import difflib
+    return any(difflib.SequenceMatcher(None, k, s).ratio() > 0.8 for s in seen[-60:] if abs(len(s) - len(k)) < 0.4 * max(len(k), 1))
+
+
 class ChatReader:
     def __init__(self, tessdata=None):
         self.seen = []
+        self.noise = []                # OCR'd lines rejected as scenery, so near-copies of them stay rejected
         self.mine = []                 # what we said ourselves (our own bubble is on screen too)
         self.tessdata = tessdata if tessdata and Path(tessdata).exists() else None
 
@@ -102,8 +143,13 @@ class ChatReader:
             text = ocr(img.crop(box), self.tessdata)
             if re.search(r'\b(Escape|Tab)\b', text) or re.search(r'^\W*(Connecting|Initializing World)', text):
                 continue
+            if not text:
+                continue
             k = norm(text)
-            if not text or k in self.seen:
+            if not looks_like_words(text):
+                self.noise = (self.noise + [k])[-60:]     # a poster read differently each frame stays noise
+                continue
+            if k in self.seen or near_dup(k, self.seen) or near_dup(k, self.noise):
                 continue
             self.seen = (self.seen + [k])[-300:]
             if any(k in m or (len(k) > 12 and k[:12] in m) for m in self.mine):
