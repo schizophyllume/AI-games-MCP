@@ -378,6 +378,8 @@ mcp = MCPServer(
 
 def heard_payload(events):
     out = {'events': events, 'still_talking': bool(ears and ears.busy())}
+    if ears and ears.silent_for() > 15:
+        out['ears_warning'] = 'world audio is completely silent (client muted?). See vrc_status.'
     if ears is None:
         out['ears'] = 'off (--no-ears)'
     elif not ears.status.startswith('listening'):
@@ -401,6 +403,9 @@ def vrc_status() -> dict:
            'follow': (f.status if f else 'unavailable'),
            'avatar': avatar.name if avatar else None, 'chat_reading': chat is not None,
            'hands': (hands.available() or 'ready') if hands else 'off (--hands not set)'}
+    if ears and ears.silent_for() > 15:
+        out['ears_warning'] = (f'world audio has been completely silent for {int(ears.silent_for())} s: the client is '
+                               'probably muted, or its sound goes to the wrong device (check its stream in pavucontrol)')
     if ears and ears.recent:
         out['transcribe_latency_s'] = ears.recent[-1][1]
         out['transcriber'] = getattr(ears.backend, 'name', None)
@@ -695,9 +700,9 @@ def main():
     p.add_argument('--window-title', default='VRChat', help='caption used to focus our window for key presses')
     p.add_argument('--ydotool-socket', default='')
     p.add_argument('--turn-rate', type=float, default=400., help='degrees per second at full LookHorizontal')
-    p.add_argument('--tilt-rate', type=float, default=90., help='degrees per second at --tilt-speed (calibrate)')
+    p.add_argument('--tilt-rate', type=float, default=130., help='degrees per second at --tilt-speed (live test: 0.35 s ~ 45 deg)')
     p.add_argument('--tilt-speed', type=float, default=0.5, help='LookVertical value used for tilting')
-    p.add_argument('--emote-hold', type=float, default=1.0)
+    p.add_argument('--emote-hold', type=float, default=3.0, help='seconds to hold an emote (1 s cut the wave short)')
     p.add_argument('--awake-seconds', type=int, default=300)
     ARGS = p.parse_args()
 

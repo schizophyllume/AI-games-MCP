@@ -101,6 +101,8 @@ class Ears:
         self._inflight = 0
         self._count_lock = threading.Lock()
         self.recent = []              # (timestamp, latency seconds) of the last transcriptions
+        self.last_sound = 0.0         # wall time the world audio last had any signal in it
+        self.listening_since = 0.0
 
     @property
     def inflight(self):
@@ -109,6 +111,14 @@ class Ears:
     def _count(self, delta):
         with self._count_lock:
             self._inflight += delta
+
+    def silent_for(self):
+        """Seconds the world audio has been completely silent while listening (0 if there is signal).
+        A game always has some ambience, so long digital silence usually means the client is muted
+        or its audio is going to the wrong device."""
+        if not self.listening_since or not self.status.startswith('listening'):
+            return 0.0
+        return time.time() - max(self.last_sound, self.listening_since)
 
     def busy(self):
         """Someone is talking, or a finished line hasn't been transcribed yet."""
@@ -180,6 +190,7 @@ class Ears:
                     chunks = queue.Queue()
                     threading.Thread(target=self._pump, args=(proc, chunks), daemon=True).start()
                     buf, buf_t0 = np.zeros(0, np.float32), time.time()
+                    self.listening_since = time.time()
                     self.status = 'listening'
                 try:
                     raw = chunks.get(timeout=0.4)
@@ -196,7 +207,10 @@ class Ears:
                     continue
                 if not len(buf):
                     buf_t0 = time.time() - (len(raw) // 2) / RATE
-                buf = np.concatenate([buf, np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0])
+                block_audio = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
+                if len(block_audio) and float(np.abs(block_audio).max()) > 1e-4:
+                    self.last_sound = time.time()
+                buf = np.concatenate([buf, block_audio])
                 if self.status != 'listening' and not self.status.startswith('transcriber error'):
                     self.status = 'listening'
                 spans = get_speech_timestamps(buf, vad)
