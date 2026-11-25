@@ -38,6 +38,7 @@ def repair(prefix, profile, dev, dry=False):
     sinks = {s['index']: s['name'] for s in json.loads(pactl('-f', 'json', 'list', 'sinks'))}
     sources = {s['index']: s['name'] for s in json.loads(pactl('-f', 'json', 'list', 'sources'))}
     cache = {}
+    defaults = {'sink': pactl('get-default-sink'), 'source': pactl('get-default-source')}
     for kind, key, table, move, target in [('sink-inputs', 'sink', sinks, 'move-sink-input', f'{dev}_world'),
                                            ('source-outputs', 'source', sources, 'move-source-output', f'{dev}_mic')]:
         if target not in table.values():
@@ -50,10 +51,18 @@ def repair(prefix, profile, dev, dry=False):
             if pid not in cache:
                 cache[pid] = ours(pid, prefix, profile)
             current = table.get(stream.get(key), '')
+            dest = None
             if cache[pid] and current != target:
-                print(f'{dev} {kind} {stream["index"]}: {current} -> {target}', flush=True)
+                dest = target
+            elif not cache[pid] and current.startswith(f'{dev}_'):
+                # Another VRChat client (e.g. the human's) landed on this body's devices: send it home.
+                home = defaults['sink' if key == 'sink' else 'source']
+                if not home.startswith(f'{dev}_') and not home.endswith('.monitor'):
+                    dest = home
+            if dest:
+                print(f'{dev} {kind} {stream["index"]}: {current} -> {dest}', flush=True)
                 if not dry:
-                    pactl(move, str(stream['index']), target)
+                    pactl(move, str(stream['index']), dest)
 
 
 def main():
