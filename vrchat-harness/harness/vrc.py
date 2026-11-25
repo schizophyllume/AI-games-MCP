@@ -681,10 +681,14 @@ def main():
     p.add_argument('--profile', type=int, default=None, help='VRChat --profile number of our client (to find its window)')
     p.add_argument('--osc-dir', action='append', default=[], help='VRChat OSC folder(s) with usr_*/Avatars/*.json')
     p.add_argument('--voice-model', required=True, help='piper .onnx voice')
-    p.add_argument('--voice-sink', default='bee_voice', help='sink our mic records from')
-    p.add_argument('--listen-source', default='bee_world.monitor', help='where the client plays world audio')
-    p.add_argument('--setup-devices', action='store_true', help='create the bee_voice/bee_mic/bee_world devices')
+    p.add_argument('--device-prefix', default='bee',
+                   help='name prefix of this body\'s audio devices (<prefix>_voice/_mic/_world); '
+                        'use a different one per body so two bodies never share audio')
+    p.add_argument('--voice-sink', default='', help='sink our mic records from (default <prefix>_voice)')
+    p.add_argument('--listen-source', default='', help='where the client plays world audio (default <prefix>_world.monitor)')
+    p.add_argument('--setup-devices', action='store_true', help='create the <prefix>_voice/_mic/_world devices')
     p.add_argument('--route-guard', default='', help='optional script that keeps client audio on the right devices')
+    p.add_argument('--route-guard-args', default='', help='extra arguments for the route guard (one shell-quoted string)')
     p.add_argument('--whisper-url', default='http://127.0.0.1:8792')
     p.add_argument('--whisper-server', default='', help='whisper.cpp whisper-server binary (started if not running)')
     p.add_argument('--whisper-model', default='', help='ggml model for whisper-server')
@@ -705,15 +709,19 @@ def main():
     p.add_argument('--emote-hold', type=float, default=3.0, help='seconds to hold an emote (1 s cut the wave short)')
     p.add_argument('--awake-seconds', type=int, default=300)
     ARGS = p.parse_args()
+    ARGS.voice_sink = ARGS.voice_sink or f'{ARGS.device_prefix}_voice'
+    ARGS.listen_source = ARGS.listen_source or f'{ARGS.device_prefix}_world.monitor'
 
     if ARGS.setup_devices:
         import devices
-        devices.setup()
+        devices.setup(ARGS.device_prefix)
     guard = None
     if ARGS.route_guard:
         import ctypes
         import signal
-        guard = subprocess.Popen([sys.executable, ARGS.route_guard], start_new_session=True,
+        import shlex
+        guard = subprocess.Popen([sys.executable, ARGS.route_guard, *shlex.split(ARGS.route_guard_args)],
+                                 start_new_session=True,
                                  preexec_fn=lambda: ctypes.CDLL(None).prctl(1, signal.SIGTERM))
 
     body = Body(ARGS.osc_port)
