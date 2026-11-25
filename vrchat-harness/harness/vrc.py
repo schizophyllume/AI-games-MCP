@@ -378,7 +378,7 @@ mcp = MCPServer(
 
 def heard_payload(events):
     out = {'events': events, 'still_talking': bool(ears and ears.busy())}
-    if ears and ears.silent_for() > 15:
+    if ears and ears.looks_muted():
         out['ears_warning'] = 'world audio is completely silent (client muted?). See vrc_status.'
     if ears is None:
         out['ears'] = 'off (--no-ears)'
@@ -403,7 +403,7 @@ def vrc_status() -> dict:
            'follow': (f.status if f else 'unavailable'),
            'avatar': avatar.name if avatar else None, 'chat_reading': chat is not None,
            'hands': (hands.available() or 'ready') if hands else 'off (--hands not set)'}
-    if ears and ears.silent_for() > 15:
+    if ears and ears.looks_muted():
         out['ears_warning'] = (f'world audio has been completely silent for {int(ears.silent_for())} s: the client is '
                                'probably muted, or its sound goes to the wrong device (check its stream in pavucontrol)')
     if ears and ears.recent:

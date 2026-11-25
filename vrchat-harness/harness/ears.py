@@ -120,6 +120,15 @@ class Ears:
             return 0.0
         return time.time() - max(self.last_sound, self.listening_since)
 
+    def looks_muted(self):
+        """True when the silence looks like a muted client rather than a quiet world.
+        Some worlds have no ambience at all, so the gaps between people talking are digital silence too.
+        Only warn when nothing at all has come through since the ears started listening (after 15 s),
+        or when it has been dead silent for 5 minutes."""
+        quiet = self.silent_for()
+        never_heard = self.last_sound < self.listening_since
+        return (never_heard and quiet > 15) or quiet > 300
+
     def busy(self):
         """Someone is talking, or a finished line hasn't been transcribed yet."""
         return self.speaking or self._inflight > 0
