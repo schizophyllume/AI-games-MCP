@@ -10,6 +10,7 @@ Voice:  piper TTS into a virtual mic, mirrored into the chatbox.
 Eyes:   a screenshot of the client window.
 """
 import argparse
+import json
 import asyncio
 import os
 import re
@@ -337,6 +338,17 @@ _piper = None
 
 def synth(text, path):
     global _piper
+    if ARGS.tts_url and ARGS.tts_voice:
+        try:
+            req = urllib.request.Request(ARGS.tts_url, json.dumps({'text': text, 'voice': ARGS.tts_voice,
+                                                                     'speed': ARGS.tts_speed}).encode(),
+                                         {'Content-Type': 'application/json'})
+            with urllib.request.urlopen(req, timeout=60) as r, open(path, 'wb') as f:
+                f.write(r.read())
+            with wave.open(path, 'rb') as w:
+                return w.getnframes() / float(w.getframerate())
+        except Exception as exc:                                    # noqa: BLE001
+            print(f'tts server failed ({exc}); falling back to piper', flush=True)
     from piper import PiperVoice
     if _piper is None:
         _piper = PiperVoice.load(ARGS.voice_model)
@@ -680,7 +692,10 @@ def main():
     p.add_argument('--osc-port', type=int, default=9010, help="the client's OSC in-port (it sends on port+1)")
     p.add_argument('--profile', type=int, default=None, help='VRChat --profile number of our client (to find its window)')
     p.add_argument('--osc-dir', action='append', default=[], help='VRChat OSC folder(s) with usr_*/Avatars/*.json')
-    p.add_argument('--voice-model', required=True, help='piper .onnx voice')
+    p.add_argument('--voice-model', required=True, help='piper .onnx voice (also the fallback when --tts-url fails)')
+    p.add_argument('--tts-url', default='', help='Kokoro server (bodies/kokoro_server.py), e.g. http://127.0.0.1:8794/tts')
+    p.add_argument('--tts-voice', default='', help='Kokoro voice name, e.g. bm_fable or af_heart')
+    p.add_argument('--tts-speed', type=float, default=1.0)
     p.add_argument('--device-prefix', default='bee',
                    help='name prefix of this body\'s audio devices (<prefix>_voice/_mic/_world); '
                         'use a different one per body so two bodies never share audio')
