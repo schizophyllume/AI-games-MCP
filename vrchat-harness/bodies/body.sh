@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd); H=$(dirname "$here")
 . "$1"; cmd=${2:-status}
 unit="vrc-body-$BODY_NAME"
 export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
-W=${WHISPER_DIR:-/home/skizy/Documents/nerdProjects/whisper.cpp}
+W=${WHISPER_DIR:-/home/skizy/Documents/nerdProjects/opi-ears/whisper.cpp}
 XA=$(ls /run/user/1000/xauth_* 2>/dev/null | head -1)
 OSCD="$BODY_HOME/pfx/drive_c/users/steamuser/AppData/LocalLow/VRChat/VRChat/OSC"
 start() {
