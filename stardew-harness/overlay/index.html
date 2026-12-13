@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stardew stream overlay</title>
+<!-- OBS browser source: http://127.0.0.1:<bridge port + 100>/ at 1920x1080 (51891 for a copy on port 51791).
+     Parts on their own: ?view=video (just the game), ?view=sidebar (face + feed, transparent), ?view=face (just the avatar).
+     This file is read on every request: edit it and refresh the source, no game restart needed. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Nunito:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@2.1.0/lib/three-vrm.module.js"
+} }
+</script>
+<style>
+  :root {
+    --bg: #1b1410;
+    --panel: #2b1f17;
+    --panel-2: #36271c;
+    --wood: #6b4626;
+    --line: #50392a;
+    --text: #fbf0e2;
+    --muted: #cdb196;
+    --orange: #ff8a1f;
+    --orange-soft: #ffb46b;
+    --leaf: #8fd16a;
+    --sky: #8fd3ff;
+    --bad: #ff6b6b;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow: hidden; }
+  html { background: var(--bg); }
+  body {
+    width: 1920px; height: 1080px;
+    transform-origin: 0 0;   /* scaled to fit smaller windows by the script below; 1:1 in a 1920x1080 OBS source */
+    background: var(--bg); color: var(--text);
+    font-family: "Nunito", "Segoe UI", system-ui, sans-serif; font-size: 22px;
+  }
+  .layout {
+    display: grid; grid-template-columns: 1440px 1fr; grid-template-rows: 810px 1fr;
+    gap: 16px; padding: 16px; height: 100%;
+  }
+  /* ---- game video ---- */
+  .video {
+    grid-column: 1; grid-row: 1; position: relative; border-radius: var(--radius); overflow: hidden; background: #000;
+    box-shadow: 0 0 0 4px var(--wood), 0 0 0 7px var(--orange), 0 10px 40px rgba(0,0,0,.5);
+    width: 1400px; height: 788px; margin: 11px 20px;
+  }
+  .video img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
+  .video .waiting {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-family: "Fredoka", sans-serif; font-size: 34px; color: var(--muted);
+    background: radial-gradient(circle at 50% 45%, #3a2a1d, #120c09);
+  }
+  .video .tag {
+    position: absolute; left: 18px; top: 16px; font-family: "Fredoka", sans-serif; font-weight: 600; font-size: 26px;
+    padding: 6px 16px 6px 12px; border-radius: 999px; background: rgba(27,20,16,.75); color: var(--orange-soft);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .tag .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--leaf); box-shadow: 0 0 10px var(--leaf); }
+  .tag.off .dot { background: var(--muted); box-shadow: none; }
+  /* ---- sidebar: face cam + feed ---- */
+  .sidebar {
+    grid-column: 2; grid-row: 1 / span 2; background: var(--panel); border-radius: var(--radius);
+    display: flex; flex-direction: column; overflow: hidden; border: 2px solid var(--line);
+  }
+  .face {
+    position: relative; height: 400px; flex: none;
+    background: radial-gradient(circle at 50% 38%, #ffcf8a 0, #ff9a3c 38%, #6b3a17 100%);
+  }
+  .face canvas { width: 100%; height: 100%; display: block; }
+  .face .placeholder {
+    position: absolute; inset: 0; display: grid; place-items: center; font-size: 120px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.35));
+  }
+  .face .name {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 14px;
+    background: linear-gradient(to top, rgba(27,20,16,.92), rgba(27,20,16,0));
+    font-family: "Fredoka", sans-serif;
+  }
+  .face h1 { margin: 0; font-weight: 600; font-size: 34px; line-height: 1; color: #fff3e3; }
+  .face .sub { font-size: 18px; font-weight: 600; color: var(--orange-soft); margin-top: 4px; }
+  .feed {
+    flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+    gap: 12px; padding: 18px; mask-image: linear-gradient(to bottom, transparent 0, #000 110px);
+  }
+  .item { animation: pop .35s ease-out; line-height: 1.35; }
+  @keyframes pop { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .item .time { font-size: 15px; color: var(--muted); margin-left: 8px; font-style: normal; }
+  .thought {
+    background: var(--panel-2); border-radius: 16px; padding: 12px 16px;
+    font-style: italic; color: #f6e6d6; border-left: 4px solid var(--orange);
+  }
+  .thought::before { content: "💭 "; font-style: normal; }
+  .say { background: var(--orange); color: #2a1505; border-radius: 16px 16px 16px 4px; padding: 12px 16px; font-weight: 700; }
+  .say .who, .chat .who, .twitch .who { font-family: "Fredoka", sans-serif; font-weight: 600; margin-right: 6px; }
+  .chat { background: #3d2c21; border-radius: 16px 16px 4px 16px; padding: 12px 16px; margin-left: 28px; }
+  .chat .who { color: #ffe08a; }
+  .twitch { background: #3a2560; color: #f1e8ff; border-radius: 16px 16px 16px 4px; padding: 12px 16px; border-left: 4px solid #a970ff; }
+  .twitch .who { color: #d4b8ff; }
+  .action { color: var(--muted); font-size: 18px; padding: 0 6px; }
+  .action::before { content: "➜ "; color: var(--orange-soft); }
+  /* ---- status strip ---- */
+  .status {
+    grid-column: 1; grid-row: 2; background: var(--panel); border-radius: var(--radius); border: 2px solid var(--line);
+    padding: 18px 26px; margin: 0 20px; display: grid; grid-template-columns: 300px 1fr 1fr; gap: 10px 34px; align-content: center;
+  }
+  .clock { font-family: "Fredoka", sans-serif; }
+  .clock .date { font-size: 24px; color: var(--muted); }
+  .clock .time { font-size: 46px; font-weight: 600; line-height: 1.05; }
+  .clock .money { font-size: 28px; color: #ffe08a; font-weight: 600; margin-top: 4px; }
+  .bars { display: grid; gap: 14px; align-content: center; }
+  .bar-label { font-family: "Fredoka", sans-serif; font-size: 19px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .bar { height: 26px; border-radius: 999px; background: #120c09; overflow: hidden; border: 2px solid var(--line); }
+  .bar .fill { height: 100%; transition: width .5s; }
+  .bar.energy .fill { background: linear-gradient(90deg, #8fd16a, #d6ec6a); }
+  .bar.energy .fill.low { background: linear-gradient(90deg, #ff6b6b, #ffa65a); }
+  .bar.health .fill { background: linear-gradient(90deg, #ff5a5a, #ff8f6b); }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-content: center; font-size: 21px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* ---- partial views ---- */
+  body.view-video .layout { display: block; padding: 0; }
+  body.view-video .video { width: 1920px; height: 1080px; margin: 0; border-radius: 0; box-shadow: none; }
+  body.view-video .sidebar, body.view-video .status { display: none; }
+  body.view-sidebar { background: transparent; width: 480px; }
+  body.view-sidebar .layout { display: block; padding: 0; }
+  body.view-sidebar .video, body.view-sidebar .status { display: none; }
+  body.view-sidebar .sidebar { height: 1080px; background: rgba(43,31,23,.9); }
+  body.view-face { background: transparent; width: 480px; height: 400px; }
+  body.view-face .layout { display: block; padding: 0; }
+  body.view-face .video, body.view-face .status, body.view-face .feed { display: none; }
+  body.view-face .sidebar { border: 0; background: transparent; }
+  body.view-face .face { background: transparent; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="video">
+    <img id="cam" alt="">
+    <div class="waiting" id="waiting">waiting for the farm… 🌱</div>
+    <div class="tag off" id="tag"><span class="dot"></span><span id="tagText">…</span></div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="face" id="face">
+      <canvas id="avatar"></canvas>
+      <div class="placeholder" id="placeholder">🧡</div>
+      <div class="name"><h1 id="persona">…</h1><div class="sub" id="sub">farming in Stardew Valley 🌱</div></div>
+    </div>
+    <div class="feed" id="feed"></div>
+  </aside>
+
+  <section class="status">
+    <div class="clock">
+      <div class="date" id="date">–</div>
+      <div class="time" id="time">–</div>
+      <div class="money" id="money">–</div>
+    </div>
+    <div class="bars">
+      <div><div class="bar-label"><span>energy</span><span id="energyText"></span></div><div class="bar energy"><div class="fill" id="energy"></div></div></div>
+      <div><div class="bar-label"><span>health</span><span id="healthText"></span></div><div class="bar health"><div class="fill" id="health"></div></div></div>
+    </div>
+    <dl class="facts">
+      <dt>where</dt><dd id="where">–</dd>
+      <dt>doing</dt><dd id="doing">–</dd>
+      <dt>holding</dt><dd id="holding">–</dd>
+    </dl>
+  </section>
+</div>
+
+<script type="module">
+const view = new URLSearchParams(location.search).get('view');
+if (view) document.body.classList.add('view-' + view);
+const $ = id => document.getElementById(id);
+
+// Designed at 1920x1080 (480 wide for the sidebar/face views); shrink to fit smaller windows.
+function fit() {
+  const w = view === 'sidebar' || view === 'face' ? 480 : 1920, h = view === 'face' ? 400 : 1080;
+  const s = Math.min(innerWidth / w, innerHeight / h);
+  document.body.style.transform = s < 1 ? `scale(${s})` : '';
+}
+addEventListener('resize', fit);
+fit();
+
+// ---- names on stream: a safety net that swaps names the streamer shouldn't show (edit freely) ----
+const ALIASES = {};
+const aliasKeys = Object.keys(ALIASES);
+const aliasRe = aliasKeys.length ? new RegExp('\\b(' + aliasKeys.join('|') + ')\\b', 'g') : null;
+const display = t => aliasRe ? String(t ?? '').replace(aliasRe, m => ALIASES[m]) : String(t ?? '');
+let persona = '…';
+
+// ---- game video: MJPEG, reconnects if the game restarts ----
+const cam = $('cam');
+function connectVideo() { cam.src = '/stream.mjpg?t=' + Date.now(); }
+cam.onload = () => { $('waiting').style.display = 'none'; };
+cam.onerror = () => { $('waiting').style.display = 'grid'; setTimeout(connectVideo, 2000); };
+if (view !== 'sidebar' && view !== 'face') connectVideo();
+
+// ---- feed, with thoughts and lines typed out (the avatar talks while text is typing) ----
+const feed = $('feed');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let talkingUntil = 0, mood = null, moodUntil = 0;
+const typing = [];
+function addItem(it, replay) {
+  if (it.kind === 'speak') { if (!replay && it.audio) say(it.audio, null, it.text); return; }   // voice only (in-game chat lines already show as 'say')
+  const el = document.createElement('div');
+  el.className = 'item ' + it.kind;
+  const time = `<span class="time">${esc(it.time || '')}</span>`;
+  const text = display(it.text);
+  let prefix = '';
+  if (it.kind === 'twitch') prefix = `<span class="who">${esc(persona)}${it.from ? ' → @' + esc(display(it.from)) : ''}</span>`;
+  else if (it.kind === 'say' || it.kind === 'chat') prefix = `<span class="who">${esc(display(it.from || '?'))}</span>`;
+  const mine = it.kind === 'thought' || it.kind === 'say' || it.kind === 'twitch';
+  if (mine && !replay && it.audio) {
+    el.innerHTML = prefix + '<span class="txt"></span>' + time;
+    say(it.audio, el.querySelector('.txt'), text);
+  } else if (mine && !replay) {
+    el.innerHTML = prefix + '<span class="txt"></span>' + time;
+    typing.push({ el: el.querySelector('.txt'), text, i: 0 });
+    setMood(text);
+  } else el.innerHTML = prefix + esc(text) + time;
+  feed.appendChild(el);
+  while (feed.children.length > 40) feed.removeChild(feed.firstChild);
+}
+setInterval(() => {   // ~30 characters a second
+  const t = typing[0];
+  if (!t) return;
+  t.i = Math.min(t.text.length, t.i + 2);
+  t.el.textContent = t.text.slice(0, t.i);
+  talkingUntil = performance.now() + 150;
+  if (t.i >= t.text.length) typing.shift();
+}, 66);
+// ---- voice: lines play one after another; text types out over the line, the mouth follows the loudness ----
+let actx = null, voiceLevel = 0, speakingNow = false;
+const voiceQueue = [];
+function say(url, el, text) {
+  voiceQueue.push({ url, el, text });
+  if (!speakingNow) nextLine();
+}
+async function nextLine() {
+  const line = voiceQueue.shift();
+  if (!line) { speakingNow = false; voiceLevel = 0; return; }
+  speakingNow = true;
+  setMood(line.text);
+  try {
+    actx = actx || new AudioContext();
+    // Browsers other than OBS keep audio off until the page is clicked: don't wait for that, just type the line.
+    if (actx.state !== 'running') await Promise.race([actx.resume(), new Promise(r => setTimeout(r, 400))]);
+    if (actx.state !== 'running') throw new Error('audio is blocked until the page is clicked');
+    const buf = await actx.decodeAudioData(await (await fetch(line.url)).arrayBuffer());
+    const src = actx.createBufferSource(); src.buffer = buf;
+    const an = actx.createAnalyser(); an.fftSize = 512;
+    src.connect(an); an.connect(actx.destination);
+    const data = new Float32Array(an.fftSize);
+    const t0 = actx.currentTime, dur = buf.duration;
+    src.start();
+    await new Promise(done => {
+      src.onended = done;
+      (function tick() {
+        if (actx.currentTime - t0 > dur + 0.05) return;
+        an.getFloatTimeDomainData(data);
+        let sum = 0; for (const v of data) sum += v * v;
+        voiceLevel = Math.sqrt(sum / data.length);
+        if (line.el) line.el.textContent = line.text.slice(0, Math.ceil(line.text.length * Math.min(1, (actx.currentTime - t0) / dur)));
+        talkingUntil = performance.now() + 120;
+        requestAnimationFrame(tick);
+      })();
+    });
+  } catch (e) {
+    console.warn('voice:', e.message || e);
+    if (line.el) { typing.push({ el: line.el, text: line.text, i: 0 }); line.el = null; }   // typed, with the mouth moving
+  }
+  if (line.el) line.el.textContent = line.text;
+  voiceLevel = 0;
+  nextLine();
+}
+addEventListener('click', () => actx?.resume());   // ordinary browsers need a click before sound; OBS doesn't
+
+function setMood(text) {
+  const s = text.toLowerCase();
+  if (/(oh no|ugh|sad|sorry|missed|lost|tired|got away)/.test(s)) mood = 'sad';
+  else if (/(whoa|wow|\?!|!\?|what\b)/.test(s)) mood = 'surprised';
+  else if (/(!|yay|nice|love|🧡|:\)|haha|great|caught|finally)/.test(s)) mood = 'happy';
+  else mood = null;
+  moodUntil = performance.now() + 4000;
+}
+
+// ---- status strip ----
+function pct(a, b) { return Math.max(0, Math.min(100, b > 0 ? a / b * 100 : 0)); }
+const WEATHER = { sunny: '☀️', rain: '🌧️', storm: '⛈️', snow: '❄️', windy: '🍃', 'green rain': '🌿' };
+function setStatus(s) {
+  persona = s.persona || persona;
+  $('persona').textContent = persona;
+  $('tag').classList.toggle('off', !s.in_game);
+  $('tagText').textContent = s.in_game ? `${persona} · ${display(s.location || '')}` : `${persona} · on the title screen`;
+  if (!s.in_game) return;
+  $('date').textContent = `${s.date} ${WEATHER[s.weather] || ''}`;
+  $('time').textContent = s.time;
+  $('money').textContent = `${Number(s.money).toLocaleString()}g`;
+  $('energy').style.width = pct(s.energy, s.max_energy) + '%';
+  $('energy').classList.toggle('low', s.energy < s.max_energy * 0.25);
+  $('energyText').textContent = `${s.energy}/${s.max_energy}`;
+  $('health').style.width = pct(s.health, s.max_health) + '%';
+  $('healthText').textContent = `${s.health}/${s.max_health}`;
+  $('where').textContent = display(s.location || '–');
+  $('doing').textContent = display(s.doing || 'looking around');
+  $('holding').textContent = s.holding || 'nothing';
+  $('sub').textContent = s.players && s.players.length ? 'farming with ' + s.players.map(display).join(', ') + ' 🌱' : 'farming in Stardew Valley 🌱';
+}
+
+// ---- events (auto-reconnects; the server replays its backlog on connect) ----
+function connectEvents() {
+  const es = new EventSource('/events');
+  let replaying = true;
+  es.addEventListener('feed', e => addItem(JSON.parse(e.data), replaying));
+  es.addEventListener('status', e => setStatus(JSON.parse(e.data)));
+  es.onopen = () => {
+    feed.innerHTML = ''; replaying = true; setTimeout(() => replaying = false, 800);
+    // The events stream reopening means the game (re)started: reconnect the video too, or it shows a frozen old frame.
+    if (view !== 'sidebar' && view !== 'face') connectVideo();
+  };
+}
+if (view !== 'face') connectEvents();
+else {
+  // Face only: no feed to show, but talk and react to new lines, and show the name.
+  const es = new EventSource('/events');
+  let replaying = true;
+  es.onopen = () => setTimeout(() => replaying = false, 800);
+  es.addEventListener('status', e => { const st = JSON.parse(e.data); if (st.persona) { persona = st.persona; $('persona').textContent = persona; } });
+  es.addEventListener('feed', e => {
+    const it = JSON.parse(e.data);
+    if (replaying || !['thought', 'say', 'twitch', 'speak'].includes(it.kind)) return;
+    if (it.audio) say(it.audio, null, it.text);
+    else { talkingUntil = performance.now() + it.text.length * 33; setMood(it.text); }
+  });
+}
+
+// ---- avatar face cam: the streamer's VRM (served at /avatar.vrm), blinking, breathing, talking ----
+if (view !== 'video') startAvatar().catch(e => {
+  console.warn('avatar:', e);
+  // Say why instead of a silent placeholder (e.g. LibreWolf disables WebGL; OBS's browser source has it).
+  const gl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+  $('sub').textContent = gl ? 'avatar failed to load (see console)' : 'avatar needs WebGL (off in this browser)';
+});
+async function startAvatar() {
+  const head = await fetch('/avatar.vrm', { method: 'GET' });
+  if (!head.ok) return;   // no avatar configured: the placeholder stays
+  const buf = await head.arrayBuffer();
+  const THREE = await import('three');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { VRMLoaderPlugin, VRMUtils } = await import('@pixiv/three-vrm');
+  const canvas = $('avatar');
+  const probe = document.createElement('canvas');
+  if (!probe.getContext('webgl2') && !probe.getContext('webgl')) throw new Error('no WebGL');
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(1);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+  const sun = new THREE.DirectionalLight(0xfff1dd, 1.6); sun.position.set(0.6, 1.4, 1.2); scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(22, 1, 0.05, 20);
+  const loader = new GLTFLoader();
+  loader.register(p => new VRMLoaderPlugin(p));
+  const gltf = await new Promise((res, rej) => loader.parse(buf, '', res, rej));
+  const vrm = gltf.userData.vrm;
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  VRMUtils.rotateVRM0(vrm);   // VRoid exports are VRM 0.x: face the camera like VRM 1
+  scene.add(vrm.scene);
+  $('placeholder').style.display = 'none';
+  const bone = n => vrm.humanoid.getNormalizedBoneNode(n);
+  // Arms down from the T-pose.
+  if (bone('leftUpperArm')) bone('leftUpperArm').rotation.z = -1.15;
+  if (bone('rightUpperArm')) bone('rightUpperArm').rotation.z = 1.15;
+  vrm.update(0);
+  const headPos = new THREE.Vector3();
+  bone('head').getWorldPosition(headPos);
+  // Head and shoulders, with room above the hair (and ears or hats).
+  camera.position.set(headPos.x, headPos.y + 0.02, headPos.z + 1.6);
+  camera.lookAt(headPos.x, headPos.y - 0.05, headPos.z);
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+  }
+  resize(); addEventListener('resize', resize);
+  const ex = vrm.expressionManager;
+  const set = (n, v) => { try { ex?.setValue(n, v); } catch {} };
+  let nextBlink = 2, blink = 0, last = performance.now(), mouth = 0;
+  const faces = { happy: 0, sad: 0, surprised: 0 };
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const t = now / 1000;
+    // breathing and a slow, idle head drift
+    if (bone('spine')) bone('spine').rotation.x = Math.sin(t * 1.6) * 0.012;
+    if (bone('neck')) { bone('neck').rotation.y = Math.sin(t * 0.37) * 0.10; bone('neck').rotation.x = Math.sin(t * 0.23) * 0.04; }
+    if (bone('head')) bone('head').rotation.z = Math.sin(t * 0.29) * 0.04;
+    // blinking
+    nextBlink -= dt;
+    if (nextBlink <= 0) { blink = 1; nextBlink = 2.5 + Math.random() * 4; }
+    blink = Math.max(0, blink - dt * 7);
+    set('blink', blink > 0.5 ? 1 - (blink - 0.5) * 2 : blink * 2);
+    // talking while text types out
+    const talking = now < talkingUntil;
+    const target = speakingNow ? Math.min(1, voiceLevel * 9)
+      : talking ? 0.25 + 0.55 * Math.abs(Math.sin(t * 17)) * (0.6 + 0.4 * Math.sin(t * 5.3)) : 0;
+    mouth += (target - mouth) * Math.min(1, dt * 18);
+    set('aa', mouth);
+    // mood from the last line
+    const m = now < moodUntil ? mood : null;
+    for (const k of Object.keys(faces)) {
+      faces[k] += ((m === k ? (k === 'happy' ? 0.7 : 0.6) : 0) - faces[k]) * Math.min(1, dt * 4);
+      set(k, faces[k]);
+    }
+    vrm.update(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

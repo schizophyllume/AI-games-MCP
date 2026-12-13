@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>SdvHarness</AssemblyName>
+    <RootNamespace>SdvHarness</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- SMAPI 4 runs on .NET 6; newer SDKs warn that it is out of support. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <!-- No debug info: it would embed this machine's build path in the DLL we share. -->
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    <Deterministic>true</Deterministic>
+    <GameDir Condition="'$(GameDir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/Stardew Valley</GameDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(GameDir)/Stardew Valley.dll;$(GameDir)/StardewValley.GameData.dll;$(GameDir)/MonoGame.Framework.dll;$(GameDir)/xTile.dll;$(GameDir)/Lidgren.Network.dll;$(GameDir)/StardewModdingAPI.dll;$(GameDir)/smapi-internal/SMAPI.Toolkit.CoreInterfaces.dll;$(GameDir)/smapi-internal/0Harmony.dll;$(GameDir)/smapi-internal/Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(NoDeploy)' != 'true'">
+    <MakeDir Directories="$(GameDir)/Mods/SdvHarness" />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)/manifest.json" DestinationFolder="$(GameDir)/Mods/SdvHarness" />
+    <!-- The overlay page is read from disk on every request, so editing it needs no rebuild (only a redeploy). -->
+    <ItemGroup><OverlayFiles Include="$(MSBuildProjectDirectory)/../overlay/*" /></ItemGroup>
+    <Copy SourceFiles="@(OverlayFiles)" DestinationFolder="$(GameDir)/Mods/SdvHarness/overlay" />
+  </Target>
+
+</Project>

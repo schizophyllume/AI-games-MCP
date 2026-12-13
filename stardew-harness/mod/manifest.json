@@ -1,0 +1,10 @@
+{
+  "Name": "SdvHarness",
+  "Author": "skizy",
+  "Version": "0.1.0",
+  "Description": "Lets an AI play Stardew Valley: world state, cross-map pathfinding, actions and menus over a localhost JSON bridge.",
+  "UniqueID": "skizy.SdvHarness",
+  "EntryDll": "SdvHarness.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}
