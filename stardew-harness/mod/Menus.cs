@@ -569,10 +569,17 @@ namespace SdvHarness
             var me = Game1.player;
             int slot = Util.FindSlot(me, Req.Str("item"));
             if (slot < 0) return Fail($"no '{Req.Str("item")}' in inventory");
-            string name = me.Items[slot].DisplayName;
+            string name = me.Items[slot].DisplayName, id = me.Items[slot].QualifiedItemId;
+            int Have() => me.Items.Where(i => i != null && i.QualifiedItemId == id).Sum(i => i.Stack);
+            int had = Have();
             Menus.Click(ig, ig.inventory.inventory[slot]);
-            if (ig.heldItem != null) { var h = ig.heldItem; ig.heldItem = null; me.addItemToInventoryBool(h); return Done(Out("failed", new JObject { ["detail"] = "the container would not take it (full?)" })); }
-            return Done(Out("put", new JObject { ["item"] = name }));
+            // A chest reopens its menu after taking something: what didn't fit is held by the new menu, not the old one
+            // (the old one still points at the stack that went in; giving that back would copy it).
+            var now = Game1.activeClickableMenu as ItemGrabMenu ?? ig;
+            if (now.heldItem != null) { var h = now.heldItem; now.heldItem = null; me.addItemToInventoryBool(h); }
+            int moved = had - Have();
+            if (moved <= 0) return Done(Out("failed", new JObject { ["detail"] = "the container would not take it (full?)" }));
+            return Done(Out("put", new JObject { ["item"] = name, ["count"] = moved }));
         }
     }
 }

@@ -57,10 +57,27 @@ namespace SdvHarness
             me.faceDirection(Util.DirTo(me.TilePoint, tile));
             Game1.wasMouseVisibleThisFrame = false;
             var grab = me.GetGrabTile();
-            if ((int)grab.X == tile.X && (int)grab.Y == tile.Y)
-                Game1.pressActionButton(Game1.GetKeyboardState(), Game1.input.GetMouseState(), Game1.input.GetGamePadState());
-            else
-                Game1.tryToCheckAt(new Vector2(tile.X, tile.Y), me); // the core of the action button, aimed at the exact tile
+            Pressing = true;
+            try
+            {
+                if ((int)grab.X == tile.X && (int)grab.Y == tile.Y)
+                    Game1.pressActionButton(Game1.GetKeyboardState(), Game1.input.GetMouseState(), Game1.input.GetGamePadState());
+                else
+                    Game1.tryToCheckAt(new Vector2(tile.X, tile.Y), me); // the core of the action button, aimed at the exact tile
+            }
+            finally { Pressing = false; }
+        }
+
+        /// <summary>True while PressAction runs. Player chests only open on a real right click / action key this frame (Game1.didPlayerJustRightClick).</summary>
+        static bool Pressing;
+
+        public static void JustRightClickPostfix(ref bool __result) { if (Pressing) __result = true; }
+
+        /// <summary>A player chest at the tile that is opening (lid animating, or waiting on the host for its lock) but not shown yet.</summary>
+        public static bool ChestOpening(GameLocation loc, Point tile)
+        {
+            if (!loc.objects.TryGetValue(new Vector2(tile.X, tile.Y), out var o) || !(o is StardewValley.Objects.Chest c) || !c.playerChest.Value || c.giftbox.Value) return false;
+            return c.frameCounter.Value > -1 || !c.GetMutex().IsLocked() || c.GetMutex().IsLockHeld();
         }
 
         /// <summary>The use-tool button (left click / C) aimed at the faced tile, through the game's own handler.</summary>
@@ -264,6 +281,8 @@ namespace SdvHarness
                 if (t < 0.15) return false;
                 // Villagers turn to face you before their dialogue box opens.
                 if (!use && t < 0.8 && Game1.activeClickableMenu == null && !Game1.dialogueUp) return false;
+                // A chest lifts its lid before its menu opens (a farmhand also waits on the host for the lock).
+                if (!use && t < 3 && Game1.activeClickableMenu == null && Act.ChestOpening(me.currentLocation, tile.Value)) return false;
                 if (Game1.activeClickableMenu != null || Game1.dialogueUp || Game1.eventUp) return Finish(null);
                 var now = World.DescribeTile(me.currentLocation, tile.Value);
                 bool changed = !JToken.DeepEquals(now, before);

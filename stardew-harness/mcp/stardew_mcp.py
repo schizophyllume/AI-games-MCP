@@ -31,6 +31,8 @@ class Bridge:
         self.lock = threading.Lock()
         self.next_id = 1
         self.waiting = {}
+        self.early = {}   # id -> cmd of calls that came back still_running: their real result arrives later
+        self.late = []    # those results, delivered by sdv_listen or with the next call
         self.events = collections.deque(maxlen=300)
         self.events_cv = threading.Condition()
 
@@ -74,6 +76,15 @@ class Bridge:
         if slot:
             slot['reply'] = msg
             slot['event'].set()
+            return
+        cmd = self.early.pop(msg.get('id'), None)
+        if cmd:
+            # e.g. a fish bit after sdv_fish came back early for chat: the fish_on read must still reach the AI.
+            late = {'event': 'action_result', 'cmd': cmd}
+            late.update({'result': msg.get('data')} if msg.get('ok') else {'error': msg.get('error', 'unknown error')})
+            with self.events_cv:
+                self.late.append(late)
+                self.events_cv.notify_all()
 
     def call(self, cmd, wait=20, watch_chat=False, **args):
         with self.lock:
@@ -100,7 +111,8 @@ class Bridge:
                     said = [e for e in self.take_events() if e.get('event') in ('chat', 'twitch')] if RELAY_LOG.exists() else []
                     if said:
                         EARLY_EVENTS.extend(said)
-                        return {'result': 'still_running', 'detail': '%s is still going in the game; chat came in, so here it is. Answer with sdv_say / sdv_think (they do not stop it). sdv_state shows where you are; another movement or chore command replaces it.' % cmd}
+                        self.early[rid] = cmd
+                        return {'result': 'still_running', 'detail': '%s is still going in the game; chat came in, so here it is. Answer with sdv_say / sdv_think (they do not stop it). Its result (a fish_on read to answer, or the end) comes as an action_result event in sdv_listen or with your next call. sdv_state shows where you are; another movement or chore command replaces it.' % cmd}
                 if time.time() >= end or not watch_chat:
                     raise RuntimeError('%s timed out after %ss (it may still be running in the game; sdv_stop cancels it)' % (cmd, wait))
             reply = slot['reply']
@@ -110,16 +122,26 @@ class Bridge:
             raise RuntimeError(reply.get('error', 'unknown error'))
         return reply.get('data')
 
+    def take_late(self):
+        with self.events_cv:
+            late, self.late = self.late, []
+        return late
+
     def take_events(self, wait=0.0):
         if RELAY_LOG.exists():
             # The relay saw everything, including what happened between calls; this process's own copies are duplicates.
             with self.events_cv:
                 self.events.clear()
-            return relay_events(wait)
+            end = time.time() + wait
+            while True:
+                out = self.take_late() + relay_events(min(0.5, max(0.0, end - time.time())))
+                if out or time.time() >= end:
+                    return out
         with self.events_cv:
-            if not self.events and wait > 0:
+            if not self.events and not self.late and wait > 0:
                 self.events_cv.wait(wait)
-            events = list(self.events)
+            events = self.late + list(self.events)
+            self.late = []
             self.events.clear()
         return events
 

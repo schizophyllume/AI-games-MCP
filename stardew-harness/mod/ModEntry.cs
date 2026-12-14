@@ -108,6 +108,7 @@ namespace SdvHarness
             Chat.Patch(harmony);
             harmony.Patch(AccessTools.Method(typeof(Game1), "renderScreenBuffer"), postfix: new HarmonyMethod(typeof(ModEntry), nameof(AfterScreenBuffer)));
             harmony.Patch(AccessTools.Method(typeof(BobberBar), nameof(BobberBar.update)), prefix: new HarmonyMethod(typeof(FishJob), nameof(FishJob.BarUpdatePrefix)));
+            harmony.Patch(AccessTools.Method(typeof(Game1), nameof(Game1.didPlayerJustRightClick)), postfix: new HarmonyMethod(typeof(Act), nameof(Act.JustRightClickPostfix)));
 
             helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
             helper.Events.GameLoop.DayStarted += (s, e) =>
