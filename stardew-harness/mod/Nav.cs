@@ -52,7 +52,7 @@ namespace SdvHarness
                 if (w.npcOnly.Value) continue;
                 if (WarpPathfindingCache.GenderRestrictions.TryGetValue(w.TargetName, out var g) && g != Game1.player.Gender) continue;
                 string to = w.TargetName == "BoatTunnel" ? "BoatTunnel" : w.TargetName;
-                list.Add(new Exit { From = from, To = to, Tile = new Point(w.X, w.Y), Arrive = new Point(w.TargetX, w.TargetY) });
+                list.Add(new Exit { From = from, To = to, Tile = new Point(w.X, w.Y), Arrive = RealArrival(from, to, new Point(w.TargetX, w.TargetY)) });
             }
             foreach (var kv in loc.doors.Pairs)
             {
@@ -73,6 +73,38 @@ namespace SdvHarness
                 list.Add(new Exit { From = from, To = inside.NameOrUniqueName, Tile = door, Arrive = arrive, Door = true });
             }
             return list;
+        }
+
+        /// <summary>Where a warp really puts the player. Game1.warpFarmer moves some arrivals: the Farm's entries on
+        /// farm maps other than the standard one (the warps still say 79,17 / 40,0 / ...), and the bus stop's left edge.</summary>
+        public static Point RealArrival(string from, string to, Point t)
+        {
+            if (to == "BusStop") return t.X < 10 ? new Point(10, t.Y) : t;
+            if (to != "Farm") return t;
+            var farm = Game1.getFarm();
+            Point p;
+            switch (from)
+            {
+                case "FarmCave":
+                    if (t != new Point(34, 6)) break;
+                    if (farm.TryGetMapPropertyAs("FarmCaveEntry", out p, required: false)) return p;
+                    if (Game1.whichFarm == 6) return new Point(34, 16);
+                    if (Game1.whichFarm == 5) return new Point(30, 36);
+                    break;
+                case "Forest":
+                    if (t != new Point(41, 64)) break;
+                    if (farm.TryGetMapPropertyAs("ForestEntry", out p, required: false)) return p;
+                    if (Game1.whichFarm == 6) return new Point(82, 103);
+                    if (Game1.whichFarm == 5) return new Point(40, 64);
+                    break;
+                case "BusStop":
+                    if (t == new Point(79, 17) && farm.TryGetMapPropertyAs("BusStopEntry", out p, required: false)) return p;
+                    break;
+                case "Backwoods":
+                    if (t == new Point(40, 0) && farm.TryGetMapPropertyAs("BackwoodsEntry", out p, required: false)) return p;
+                    break;
+            }
+            return t;
         }
 
         /// <summary>Plan the chain of exits from here to a location (Dijkstra; cost = rough walking distance).</summary>
@@ -100,7 +132,9 @@ namespace SdvHarness
                 foreach (var e in ExitsOf(loc))
                 {
                     if (avoid != null && avoid.Contains(ExitKey(e))) continue;
-                    // Walking back into where we just came from never helps.
+                    // Walking back into where we started never helps: we're already there. (Allowing it once made
+                    // farmhands bounce Farm <-> BusStop for minutes, chasing an arrival tile the game never uses.)
+                    if (e.To == start.NameOrUniqueName) continue;
                     var shut = e.ClosedReason();
                     if (shut != null)
                     {
@@ -261,6 +295,7 @@ namespace SdvHarness
         readonly double timeout;
         readonly HashSet<string> avoid = new HashSet<string>();
         readonly HashSet<Point> badTiles = new HashSet<Point>();
+        readonly Dictionary<string, int> visits = new Dictionary<string, int>();
         List<Exit> route;
         GameLocation legLoc;
         Point legGoal;          // tile we walk to in this location
@@ -367,7 +402,14 @@ namespace SdvHarness
                 }
             }
 
-            if (legLoc != Here) { legGoalSet = false; route = null; legLoc = Here; noMoveTicks = 0; }
+            if (legLoc != Here)
+            {
+                legGoalSet = false; route = null; legLoc = Here; noMoveTicks = 0;
+                // Safety net: a route never needs a map three times. Stop instead of bouncing between two load zones.
+                string here = Here.NameOrUniqueName;
+                visits[here] = visits.TryGetValue(here, out int v) ? v + 1 : 1;
+                if (visits[here] >= 3) return Finish("stuck", $"kept coming back to {Util.LocLabel(Here)} (went back and forth between maps); stopped here");
+            }
 
             if (me.controller != null)
             {

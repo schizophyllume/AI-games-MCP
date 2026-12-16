@@ -172,6 +172,9 @@ namespace SdvHarness
 
         public override string Describe() => use ? "using tool" : "interacting";
 
+        /// <summary>Still walking to the tile (nothing pressed yet), so cancelling changes nothing in the world.</summary>
+        public bool Walking => phase == 0;
+
         public override bool Tick(double dt)
         {
             var me = Game1.player;

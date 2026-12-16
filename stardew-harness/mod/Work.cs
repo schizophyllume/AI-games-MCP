@@ -256,7 +256,7 @@ namespace SdvHarness
         double elapsed;
         float e0;
         readonly JArray results = new JArray();
-        int ok, failed;
+        int ok, failed, alreadyDone;
         bool refilling;
         int pickupWalks;
         GotoJob pickup;
@@ -278,6 +278,14 @@ namespace SdvHarness
             double limit = Req.Num("timeout") ?? 300;
             if (cur != null)
             {
+                // Someone else (another player) did this tile while we walked over: drop it, don't do it twice.
+                if (!refilling && cur.Walking && AlreadyDone(curStep))
+                {
+                    cur.Cancel("already done");
+                    cur = null; me.controller = null; me.Halt();
+                    alreadyDone++;
+                    return false;
+                }
                 cur.Tick(dt);
                 if (cur.Result == null) return false;
                 var res = cur.Result;
@@ -348,6 +356,8 @@ namespace SdvHarness
                 return Finish(null);
             }
             curStep = steps[i++];
+            // The list was made when the job started: the tile may have been done since (by another player).
+            if (AlreadyDone(curStep)) { alreadyDone++; return false; }
             if (curStep.Item != null)
             {
                 int slot = Util.FindSlot(me, curStep.Item);
@@ -357,6 +367,9 @@ namespace SdvHarness
             cur = new ActJob(null, curStep.Use, curStep.Tile, null, 1, curStep.UntilDone) { Silent = true };
             return false;
         }
+
+        /// <summary>Is this step's tile already in its finished state? (Not for grass: Verify can't tell cut grass from uncut.)</summary>
+        bool AlreadyDone(Work.Step s) => s.Why != "cut grass" && Work.Verify(task, Game1.player.currentLocation, s.Tile);
 
         /// <summary>Would what this tile gives fit in the inventory?</summary>
         static bool CanCarry(Farmer me, Point p)
@@ -401,6 +414,7 @@ namespace SdvHarness
             var me = Game1.player;
             var o = new JObject { ["result"] = "done", ["task"] = task, ["succeeded"] = ok, ["failed"] = failed, ["planned"] = steps.Count };
             if (i < steps.Count) o["not_reached"] = steps.Count - i;
+            if (alreadyDone > 0) o["already_done_by_someone_else"] = alreadyDone;
             if (Skipped != null && Skipped.Count > 0) o["skipped"] = JObject.FromObject(Skipped);
             if (why != null) o["stopped_because"] = why;
             o["energy_used"] = Math.Round(e0 - me.Stamina, 1);
